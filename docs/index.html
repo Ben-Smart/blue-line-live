@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+ content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1749a8">
+<title>Blue Line Live</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #eff4fb;
+  color: #17233b;
+  font-family: system-ui, sans-serif;
+}
+header {
+  background: #1749a8;
+  color: white;
+  padding: 28px 20px;
+}
+h1 { margin: 0; }
+main {
+  max-width: 600px;
+  margin: auto;
+  padding: 16px;
+}
+section {
+  background: white;
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 3px 12px #0000000a;
+}
+.stop {
+  border-left: 5px solid #2563eb;
+  padding: 10px 16px;
+  margin-left: 8px;
+}
+#status {
+  padding: 14px;
+  border-radius: 10px;
+  background: #fff0cf;
+  font-weight: bold;
+}
+#details {
+  white-space: pre-line;
+  line-height: 1.6;
+}
+button, a.button {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  background: #1749a8;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  text-align: center;
+  text-decoration: none;
+  font-size: 16px;
+  margin-top: 12px;
+}
+small { color: #64748b; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🚊 Blue Line Live</h1>
+  <div>Sheffield Supertram</div>
+</header>
+<main>
+  <section>
+    <small>YOUR JOURNEY · BOTH DIRECTIONS</small>
+    <div class="stop"><b>Malin Bridge</b></div>
+    <div class="stop">Hillsborough</div>
+    <div class="stop">Shalesmoor</div>
+    <div class="stop">West Street</div>
+    <div class="stop">Cathedral</div>
+    <div class="stop">
+      <b>Sheffield Station / Hallam University</b>
+    </div>
+  </section>
+  <section>
+    <small>LATEST SERVICE STATUS</small>
+    <p id="status">Checking...</p>
+    <div id="details"></div>
+    <p><small id="checked"></small></p>
+    <button onclick="load()">Refresh status</button>
+    <a class="button" id="source"
+       href="https://www.travelsouthyorkshire.com/en-gb/supertram/travel-alerts">
+       Official service update
+    </a>
+  </section>
+  <section>
+    <small>ABOUT THIS INFORMATION</small>
+    <p>Scheduled website checks, not live tram GPS.
+       Updates may be delayed.</p>
+    <a href="https://x.com/SY_Supertram">
+      Supertram control centre updates
+    </a>
+  </section>
+</main>
+<script>
+async function load() {
+  const status = document.getElementById('status');
+  try {
+    const response = await fetch(
+      './status.json?t=' + Date.now(),
+      {cache: 'no-store'}
+    );
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    status.textContent = data.status;
+    status.style.background =
+      /good service/i.test(data.status)
+      ? '#dcfce7' : '#fff0cf';
+    document.getElementById('details').textContent =
+      data.details;
+    const date = new Date(data.checked);
+    const age = (Date.now() - date.getTime()) / 60000;
+    document.getElementById('checked').textContent =
+      'Last checked: ' + date.toLocaleString('en-GB')
+      + (age > 20 ? ' — Warning: update overdue' : '');
+    document.getElementById('source').href = data.url;
+  } catch (error) {
+    status.textContent = 'Status unavailable';
+    status.style.background = '#fee2e2';
+  }
+}
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>
