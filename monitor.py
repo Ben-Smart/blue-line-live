@@ -15,13 +15,34 @@ SOURCE = (
 HEADERS = {"User-Agent": "BlueLineLive/1.0"}
 STATE = Path("docs/status.json")
 
+UNAVAILABLE = (
+    "Blue Route disruption detected. "
+    "Detailed information is temporarily unavailable. "
+    "Tap Official service update to view the latest "
+    "information and amended timetable."
+)
+
 
 def fetch(url):
     response = requests.get(
         url, headers=HEADERS, timeout=30
     )
     response.raise_for_status()
-    return BeautifulSoup(response.text, "html.parser")
+
+    soup = BeautifulSoup(response.text, "html.parser")
+    page_text = soup.get_text(" ", strip=True).lower()
+
+    blocked = any(phrase in page_text for phrase in [
+        "made us think that you are a bot",
+        "cannot process your request",
+        "access denied",
+        "verify you are human"
+    ])
+
+    if blocked:
+        raise RuntimeError("Website blocked automated access")
+
+    return soup
 
 
 def notify(message, url):
@@ -61,8 +82,17 @@ def check():
     url = SOURCE
     details = status
 
-    if not re.search(r"good service|normal service$", status, re.I):
+    normal = re.search(
+        r"^Blue route\s*:\s*(good service|normal service)\s*[.!]?$",
+        status,
+        re.I
+    )
+
+    if not normal:
+        details = UNAVAILABLE
+
         link = heading.find("a", href=True)
+
         if not link:
             link = heading.find_parent("a", href=True)
 
@@ -74,40 +104,56 @@ def check():
 
         if link:
             url = urljoin(SOURCE, link["href"])
-            article = fetch(url)
-            title = article.find("h1")
 
-            if title:
-                lines = []
-                for tag in title.find_all_next(
-                    ["p", "li", "h2", "h3"]
-                ):
-                    text = tag.get_text(" ", strip=True)
-                    if re.search(
-                        r"nearest bus stops|use your tram ticket|"
-                        r"get help|contact us|footer",
-                        text, re.I
+            try:
+                article = fetch(url)
+                title = article.find("h1")
+
+                if title:
+                    lines = []
+
+                    for tag in title.find_all_next(
+                        ["p", "li", "h2", "h3"]
                     ):
-                        break
-                    if text:
-                        lines.append(text)
-                    if len(lines) >= 20:
-                        break
+                        text = tag.get_text(" ", strip=True)
 
-                details = "\n".join(lines) or status
+                        if re.search(
+                            r"nearest bus stops|use your tram ticket|"
+                            r"get help|contact us|footer",
+                            text,
+                            re.I
+                        ):
+                            break
+
+                        if text:
+                            lines.append(text)
+
+                        if len(lines) >= 20:
+                            break
+
+                    details = "\n".join(lines) or UNAVAILABLE
+
+            except (requests.RequestException, RuntimeError) as error:
+                print("Article unavailable:", error)
+                details = UNAVAILABLE
 
     previous = {}
+
     if STATE.exists():
-        previous = json.loads(STATE.read_text(encoding="utf-8"))
+        previous = json.loads(
+            STATE.read_text(encoding="utf-8")
+        )
 
     changed = (
         previous.get("status") != status
         or previous.get("details") != details
+        or previous.get("url") != url
     )
 
     if changed:
         notify(
-            "Malin Bridge - Sheffield Station\n\n"
+            "Blue Route update\n"
+            "Your journey: Malin Bridge - Sheffield Station\n\n"
             + status + "\n\n" + details[:2500],
             url,
         )
