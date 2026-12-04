@@ -1,0 +1,41 @@
+name: Blue Line Live Monitor
+
+on:
+  schedule:
+    - cron: '3-59/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: blue-line-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4
+
+      - name: Check tram status
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python monitor.py
+
+      - name: Save latest status
+        run: |
+          git config user.name "Blue Line Live"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/status.json
+          git diff --cached --quiet || git commit -m "Update tram status"
+          git push
